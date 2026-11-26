@@ -1049,6 +1049,45 @@
   });
   panel.addEventListener('mousedown', (e) => e.stopPropagation());
 
+  // bvt-clip-guard: পাতা paste/copy/cut আটকালেও খোঁজার বক্সে কাজ করুক (window স্তরে সবার আগে ধরি)
+  const clipTarget = (e) => {
+    if (!open || e.target !== host) return null;
+    const a = shadow.activeElement;
+    return a === fi || a === ri ? a : null;
+  };
+  window.addEventListener('keydown', (e) => {
+    if (!clipTarget(e)) return;
+    const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[acvx]$/i.test(e.key);
+    const ins = e.key === 'Insert' && (e.shiftKey !== e.ctrlKey);
+    const del = e.key === 'Delete' && e.shiftKey && !e.ctrlKey;
+    if (!mod && !ins && !del) return;
+    if (e.defaultPrevented) clipboardKey(e);
+    e.stopPropagation();
+  }, true);
+  window.addEventListener('paste', (e) => {
+    const inp = clipTarget(e);
+    if (!inp) return;
+    e.stopPropagation();
+    if (e.defaultPrevented) {
+      const t = e.clipboardData && e.clipboardData.getData('text/plain');
+      if (t) setTimeout(() => insertIntoInput(inp, oneLine(t)), 0);
+    }
+  }, true);
+  for (const kind of ['copy', 'cut']) {
+    window.addEventListener(kind, (e) => {
+      const inp = clipTarget(e);
+      if (!inp) return;
+      e.stopPropagation();
+      if (e.defaultPrevented) {
+        const a = inp.selectionStart;
+        const b = inp.selectionEnd;
+        if (a === b) return;
+        try { e.clipboardData.setData('text/plain', inp.value.slice(a, b)); } catch (_) {}
+        if (kind === 'cut') setTimeout(() => insertIntoInput(inp, ''), 0);
+      }
+    }, true);
+  }
+
   // ---------------------------------------------------------------- ইভেন্ট: পাতায় Ctrl+F / Alt+A
 
   window.addEventListener('keydown', (e) => {
