@@ -210,7 +210,11 @@
     toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, 2200);
   }
   function mount() {
-    if (!host.isConnected) (document.body || document.documentElement).appendChild(host);
+    // মডাল পপআপ (<dialog>) টপ লেয়ারে থাকে: খোলা থাকলে তার ভেতরে না বসালে বার ঢাকা পড়ে
+    let dlg = null;
+    try { dlg = [...document.querySelectorAll('dialog')].find((d) => d.open && d.matches(':modal')) || null; } catch (_) {}
+    const to = dlg || document.body || document.documentElement;
+    if (host.parentNode !== to) to.appendChild(host);
   }
 
   // ---------------------------------------------------------------- লেখার জায়গা চেনা
