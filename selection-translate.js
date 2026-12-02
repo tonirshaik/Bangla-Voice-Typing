@@ -256,6 +256,13 @@
     return a;
   }
 
+  // shadow DOM (যেমন LinkedIn পপআপ): রেঞ্জ বা মাপ পাওয়া যায় না, কিন্তু sel.toString() কাজ করে; মাউসের জায়গা ধরে কার্ড দেখাই
+  function shadowSel(sel, pt) {
+    const t = sel.toString();
+    if (!pt || !t.trim()) return null;
+    return { text: t, rect: { left: pt.x, right: pt.x, top: pt.y, bottom: pt.y }, edit: null };
+  }
+
   function readSelection(pt) {
     const a = deepActive();
     if (a instanceof HTMLInputElement && !TEXT_TYPES.has(a.type)) return null; // পাসওয়ার্ড ইত্যাদি বাদ
@@ -270,11 +277,12 @@
       return { text: a.value.slice(s, e), rect, edit: { kind: 'control', el: a, start: s, end: e } };
     }
     const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    if (!sel) return null;
+    if (sel.isCollapsed || !sel.rangeCount) return shadowSel(sel, pt);
     const rg = sel.getRangeAt(0);
     const rects = rg.getClientRects();
     const rect = rects.length ? rects[rects.length - 1] : rg.getBoundingClientRect();
-    if (!rect || (!rect.width && !rect.height)) return null;
+    if (!rect || (!rect.width && !rect.height)) return shadowSel(sel, pt);
     const anc = rg.commonAncestorContainer;
     let el = anc.nodeType === Node.ELEMENT_NODE ? anc : anc.parentElement;
     let edit = null;
