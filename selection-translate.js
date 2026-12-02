@@ -4,7 +4,7 @@
 (() => {
   'use strict';
 
-  if (window.top !== window) return;
+  const IN_FRAME = window.top !== window; // iframe-এও চলে; অনুবাদের কাজ মূল পাতার ফ্রেমে হয়
   if (window.__bvtSelLoaded) return;
   window.__bvtSelLoaded = true;
 
@@ -349,7 +349,21 @@
     ]);
 
   const translators = new Map();
+  // iframe-এর ভেতরে Chrome-এর Translator চলে না, তাই মূল পাতার ফ্রেম দিয়ে অনুবাদ
+  async function relayTranslate(text, source, target) {
+    let res = null;
+    try {
+      res = await chrome.runtime.sendMessage({ type: 'bvt-relay-translate', text, source, target });
+    } catch (_) {}
+    if (!res || res.error) {
+      const e = new Error((res && res.message) || 'relay');
+      e.name = (res && res.error) || 'Error';
+      throw e;
+    }
+    return res.text;
+  }
   async function getTranslator(source, target, onProgress) {
+    if (IN_FRAME) return { translate: (x) => relayTranslate(x, source, target) };
     const key = source + '>' + target;
     if (translators.has(key)) return translators.get(key);
     const opts = { sourceLanguage: source, targetLanguage: target };
@@ -367,6 +381,7 @@
 
   const routes = new Map(); // "fr>bn" → [["fr","en"],["en","bn"]]
   async function getRoute(source, target) {
+    if (IN_FRAME) return [[source, target]]; // রুট ঠিক করবে মূল পাতার ফ্রেম
     const key = source + '>' + target;
     if (routes.has(key)) return routes.get(key);
     const route = await globalThis.BVT.planRoute(source, target, (s, t) =>
@@ -389,7 +404,7 @@
     const text = cur.text;
     setCard({ label: '🌐', text: MSG.translating, kind: 'dim' });
     try {
-      if (!('Translator' in window)) throw new Error('no-api');
+      if (!IN_FRAME && !('Translator' in window)) throw new Error('no-api');
       const source = await detect(text);
       let target = settings.targetLang;
       if (source === target) target = target === 'en' ? 'bn' : 'en'; // একই ভাষা হলে বিকল্প

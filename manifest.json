@@ -43,12 +43,24 @@
       ],
       "js": [
         "lib.js",
-        "ai-tools.js",
-        "selection-translate.js",
         "image-translate.js",
         "screenshot.js",
         "record-region.js"
       ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "lib.js",
+        "ai-tools.js",
+        "selection-translate.js"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true,
       "run_at": "document_idle"
     },
     {

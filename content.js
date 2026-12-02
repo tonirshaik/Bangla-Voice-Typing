@@ -636,6 +636,7 @@
 
   // সরাসরি জোড়া না থাকলে English হয়ে ঘুরে অনুবাদ করে
   async function translateText(text, source, target) {
+    if (window.top !== window) return remoteTranslate(text, source, target);
     const route = await getRoute(source, target);
     if (!route) throw new Error('pair-unavailable');
     if (route.length > 1) setBubble({ text: MSG.translatingVia });
@@ -681,14 +682,57 @@
   function translateError(err) {
     const name = err && err.name;
     if (err && err.message === 'pair-unavailable') return MSG.pairUnavailable;
+    if (err && err.message === 'no-api') return MSG.noTranslator;
     if (name === 'NotAllowedError') return MSG.needModel;
     if (name === 'NotSupportedError') return MSG.pairUnavailable;
     return MSG.translateFail;
   }
 
+  // ---- iframe সমর্থন ----
+  // iframe-এর ভেতরে Chrome-এর Translator চলে না (permissions policy), তাই মূল পাতার ফ্রেমকে দিয়ে অনুবাদ করানো হয়
+  async function remoteTranslate(text, source, target) {
+    let res = null;
+    try {
+      res = await chrome.runtime.sendMessage({ type: 'bvt-relay-translate', text, source, target });
+    } catch (_) {}
+    if (!res || res.error) {
+      const e = new Error((res && res.message) || 'relay');
+      e.name = (res && res.error) || 'Error';
+      throw e;
+    }
+    return res.text;
+  }
+
+  try {
+    if (window.top === window) {
+      // মূল পাতা: iframe-এর হয়ে অনুবাদ করে ফেরত দেয়
+      chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+        if (!msg || msg.type !== 'bvt-tr-top') return;
+        (async () => {
+          if (!('Translator' in window)) throw new Error('no-api');
+          return { text: await translateText(String(msg.text || ''), msg.source, msg.target) };
+        })()
+          .then(sendResponse)
+          .catch((err) => sendResponse({ error: (err && err.name) || 'Error', message: (err && err.message) || '' }));
+        return true;
+      });
+    } else {
+      // iframe: ফোকাস iframe-এর ভেতরে থাকলে Alt+S মূল পাতার স্ক্রিনশট টুলকে জানানো
+      window.addEventListener('keydown', (e) => {
+        if (e.isTrusted && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyS') {
+          e.preventDefault();
+          e.stopPropagation();
+          try {
+            chrome.runtime.sendMessage({ type: 'bvt-relay-top', msg: { type: 'screenshot' } }).catch(() => {});
+          } catch (_) {}
+        }
+      }, true);
+    }
+  } catch (_) {}
+
   async function translateSelection() {
     if (translating) return;
-    if (!('Translator' in window)) {
+    if (window.top === window && !('Translator' in window)) {
       setBubble({ text: MSG.noTranslator, error: true, autoHide: 7000 });
       return;
     }

@@ -386,3 +386,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true;
 });
 
+
+// ------------------------------------------------ iframe থেকে মূল পাতার ফ্রেমে বার্তা
+// iframe-এর স্ক্রিপ্ট সরাসরি মূল পাতাকে ডাকতে পারে না; বার্তা এখান দিয়ে frameId 0-তে যায়।
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || sender.id !== chrome.runtime.id || !sender.tab) return false;
+  if (msg.type === 'bvt-relay-translate') {
+    chrome.tabs
+      .sendMessage(sender.tab.id, { type: 'bvt-tr-top', text: msg.text, source: msg.source, target: msg.target }, { frameId: 0 })
+      .then((res) => sendResponse(res || { error: 'Error', message: 'no-response' }))
+      .catch((e) => sendResponse({ error: 'Error', message: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg.type === 'bvt-relay-top' && msg.msg && msg.msg.type === 'screenshot') {
+    chrome.tabs.sendMessage(sender.tab.id, { type: 'screenshot' }, { frameId: 0 }).catch(() => {});
+    sendResponse({ ok: true });
+    return false;
+  }
+  return false;
+});

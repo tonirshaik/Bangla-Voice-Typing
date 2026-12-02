@@ -41,6 +41,7 @@
 
   function open() {
     host = document.createElement('bvt-record-region');
+    try { const a = document.activeElement; if (a && /^i?frame$/i.test(a.tagName)) { a.blur(); window.focus(); } } catch (_) {} // Esc/Enter যেন মূল পাতা পায়
     host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;';
     const root = host.attachShadow({ mode: 'closed' });
     root.innerHTML =

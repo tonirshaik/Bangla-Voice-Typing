@@ -347,6 +347,7 @@
   function startPicking() {
     closeEditor();
     picking = true;
+    try { const a = document.activeElement; if (a && /^i?frame$/i.test(a.tagName)) { a.blur(); window.focus(); } } catch (_) {} // Esc/Enter যেন মূল পাতা পায়
     drag = null;
     box.style.display = 'none';
     sizeEl.style.display = 'none';
