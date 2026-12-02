@@ -122,6 +122,15 @@
     .hbadge { position: absolute; top: 6px; left: 6px; padding: 1px 7px; border-radius: 6px; background: rgba(0,0,0,.65);
       font-size: 11px; }
     .hempty { grid-column: 1 / -1; padding: 40px 16px; text-align: center; color: #9aa0a6; }
+    .pin { position: fixed; display: block; pointer-events: auto; width: max-content; background: #202124;
+      border: 2px solid #1a73e8; border-radius: 8px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+    .phead { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 8px; background: #2d2e30;
+      color: #bdc1c6; font-family: ${FONT}; font-size: 12px; line-height: 1.5; cursor: move; user-select: none; touch-action: none; }
+    .phead .tb { height: 24px; min-width: 24px; padding: 0 6px; font-size: 12px; }
+    .pbody { position: relative; line-height: 0; }
+    .pin canvas { display: block; max-width: none; height: auto; box-shadow: none; cursor: default; }
+    .prs { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none;
+      background: linear-gradient(135deg, transparent 50%, #1a73e8 50%); }
   `;
 
   const mk = (tag, cls) => {
@@ -226,9 +235,10 @@
   const copyBtn = btn('act', 'Copy', 'Copy image (Ctrl+C)');
   const saveBtn = btn('act pri', 'Save PNG', 'Download (Ctrl+S)');
   const closeBtn = btn('tb', '✕', 'Close (Esc)');
+  const pinBtn = btn('act', '📌 Pin', 'Pin this picture on the page, then drag it anywhere');
   const histBtn = btn('act', '🕘 History', 'Saved screenshots (H)');
   const fullBtn = btn('act', '📜 Full page', 'Capture the whole scrolling page (F)');
-  gAct.append(histBtn, fullBtn, retakeBtn, textBtn, copyBtn, saveBtn);
+  gAct.append(histBtn, fullBtn, retakeBtn, textBtn, pinBtn, copyBtn, saveBtn);
 
   const grow = mk('div', 'grow');
   bar.append(gTools, gColor, gSize, gHist, gOut, grow, gAct, closeBtn);
@@ -1278,6 +1288,90 @@
     histAdd('full');
     say(`${base.width} × ${base.height}px · full page${truncated ? ' (the page is very long, so only the first part was captured)' : ''}`);
   }
+
+  // ------------------------------------------- ছবি পিন (পাতার ওপর ভাসিয়ে রাখা, টেনে সরানো যায়)
+  let pinCount = 0;
+  let pinZ = 1;
+  function doPin() {
+    if (!base) return;
+    commitText();
+    const c = mk('canvas');
+    c.width = base.width;
+    c.height = base.height;
+    render(c.getContext('2d'), 1, false); // মার্কসহ, পুরো রেজোলিউশনে
+    const w0 = Math.max(140, Math.min(base.width / (window.devicePixelRatio || 1), window.innerWidth * 0.4, 480));
+    const pin = mk('div', 'pin');
+    const head = mk('div', 'phead');
+    const lab = mk('span');
+    lab.textContent = '📌 Pinned · drag to move';
+    const pCopy = btn('tb', 'Copy', 'Copy image');
+    const pClose = btn('tb', '✕', 'Remove this pin');
+    head.append(lab, mk('div', 'grow'), pCopy, pClose);
+    const pb = mk('div', 'pbody');
+    c.style.width = w0 + 'px';
+    const rs = mk('div', 'prs');
+    rs.title = 'Drag to resize';
+    pb.append(c, rs);
+    pin.append(head, pb);
+    const off = (pinCount++ % 6) * 28;
+    pin.style.left = Math.max(8, window.innerWidth - w0 - 28 - off) + 'px';
+    pin.style.top = 24 + off + 'px';
+    pin.addEventListener('pointerdown', () => { pin.style.zIndex = String(++pinZ); });
+
+    let mv = null;
+    head.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || ev.target.closest('button')) return;
+      ev.preventDefault();
+      const r = pin.getBoundingClientRect();
+      mv = { dx: ev.clientX - r.left, dy: ev.clientY - r.top };
+      try { head.setPointerCapture(ev.pointerId); } catch (_) {}
+    });
+    head.addEventListener('pointermove', (ev) => {
+      if (!mv) return;
+      pin.style.left = clamp(ev.clientX - mv.dx, 60 - pin.offsetWidth, window.innerWidth - 60) + 'px';
+      pin.style.top = clamp(ev.clientY - mv.dy, 0, window.innerHeight - 30) + 'px';
+    });
+    const endMv = (ev) => {
+      mv = null;
+      try { head.releasePointerCapture(ev.pointerId); } catch (_) {}
+    };
+    head.addEventListener('pointerup', endMv);
+    head.addEventListener('pointercancel', endMv);
+
+    let rz = null;
+    rs.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      rz = { x: ev.clientX, w: c.getBoundingClientRect().width };
+      try { rs.setPointerCapture(ev.pointerId); } catch (_) {}
+    });
+    rs.addEventListener('pointermove', (ev) => {
+      if (!rz) return;
+      c.style.width = clamp(rz.w + (ev.clientX - rz.x), 100, window.innerWidth - 16) + 'px';
+    });
+    const endRz = (ev) => {
+      rz = null;
+      try { rs.releasePointerCapture(ev.pointerId); } catch (_) {}
+    };
+    rs.addEventListener('pointerup', endRz);
+    rs.addEventListener('pointercancel', endRz);
+
+    pCopy.addEventListener('click', async () => {
+      try {
+        const blob = await toBlob(c);
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        flash(pCopy, MSG.copied, 'Copy');
+      } catch (_) {
+        flash(pCopy, MSG.copyFail, 'Copy');
+      }
+    });
+    pClose.addEventListener('click', () => pin.remove());
+
+    shadow.appendChild(pin);
+    closeEditor(); // পিন হয়ে গেছে, এডিটর বন্ধ করে পাতা দেখা যাবে
+  }
+  pinBtn.addEventListener('click', doPin);
 
   pickFull.addEventListener('click', fullPage);
   fullBtn.addEventListener('click', fullPage);
