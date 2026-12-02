@@ -354,7 +354,18 @@
 
   // ----------------------------------------------- এলাকা বাছা
 
+  // মডাল পপআপ (<dialog>) টপ লেয়ারে থাকে: খোলা থাকলে তার ভেতরে না বসালে ওভারলে ঢাকা পড়ে
+  function mountTop() {
+    let dlg = null;
+    try {
+      dlg = [...document.querySelectorAll('dialog')].find((d) => d.open && d.matches(':modal')) || null;
+    } catch (_) {}
+    const to = dlg || document.body || document.documentElement;
+    if (host.parentNode !== to) to.appendChild(host);
+  }
+
   function startPicking() {
+    mountTop();
     closeEditor();
     picking = true;
     try { const a = document.activeElement; if (a && /^i?frame$/i.test(a.tagName)) { a.blur(); window.focus(); } } catch (_) {} // Esc/Enter যেন মূল পাতা পায়
@@ -970,6 +981,7 @@
   }
 
   async function openHistory() {
+    mountTop();
     if (busy || fullRun) return;
     if (picking) stopPicking();
     commitText();
@@ -1133,6 +1145,7 @@
   }
 
   async function fullPage() {
+    mountTop();
     if (busy || fullRun) return;
     stopPicking();
     closeHistory();

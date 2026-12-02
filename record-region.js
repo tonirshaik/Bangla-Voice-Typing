@@ -174,7 +174,9 @@
       window.removeEventListener('resize', onResize);
     };
 
-    (document.documentElement || document.body).appendChild(host);
+    let dlg = null;
+    try { dlg = [...document.querySelectorAll('dialog')].find((d) => d.open && d.matches(':modal')) || null; } catch (_) {} // মডাল পপআপের ভেতরে বসানো (mountTop)
+    (dlg || document.documentElement || document.body).appendChild(host);
     paint();
     const first = bar.querySelector('button');
     if (first) first.tabIndex = 0;
