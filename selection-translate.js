@@ -312,12 +312,26 @@
     else showIcon();
   }
 
-  const isOwn = (e) => e.target === host || (e.target && e.target.tagName === 'BVT-VOICE-TYPING');
+  // মডাল পপআপ (<dialog>) টপ লেয়ারে থাকে: তার ভেতরে না বসালে আইকন ঢাকা পড়ে ও ক্লিক চলে না
+  function mountFor(e) {
+    let dlg = null;
+    try {
+      dlg = e.composedPath().find((n) => n instanceof HTMLDialogElement && n.matches(':modal')) || null;
+    } catch (_) {}
+    const to = dlg || document.body || document.documentElement;
+    if (host.parentNode !== to) to.appendChild(host);
+  }
+
+  const isOwn = (e) => {
+    try { if (e.composedPath().includes(host)) return true; } catch (_) {}
+    return e.target === host || (e.target && e.target.tagName === 'BVT-VOICE-TYPING');
+  };
 
   document.addEventListener(
     'mouseup',
     (e) => {
       if (isOwn(e)) return;
+      mountFor(e);
       const pt = { x: e.clientX, y: e.clientY };
       clearTimeout(timer);
       timer = setTimeout(() => handle(pt), 30);
@@ -329,6 +343,7 @@
     (e) => {
       if (isOwn(e)) return;
       if (e.shiftKey || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a')) {
+        mountFor(e);
         clearTimeout(timer);
         timer = setTimeout(() => handle(null), 30);
       }
