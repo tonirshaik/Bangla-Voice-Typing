@@ -219,7 +219,18 @@
 
   // ----------------------------------------------- বক্স টেনে বাছা
 
+  // মডাল পপআপ (<dialog>) টপ লেয়ারে থাকে: খোলা থাকলে তার ভেতরে না বসালে ওভারলে ঢাকা পড়ে
+  function mountTop() {
+    let dlg = null;
+    try {
+      dlg = [...document.querySelectorAll('dialog')].find((d) => d.open && d.matches(':modal')) || null;
+    } catch (_) {}
+    const to = dlg || document.body || document.documentElement;
+    if (host.parentNode !== to) to.appendChild(host);
+  }
+
   function startPicking() {
+    mountTop();
     runId++;
     hideCard();
     cur = null;
