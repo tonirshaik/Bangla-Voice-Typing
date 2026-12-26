@@ -510,6 +510,7 @@
   }
 
   function setTool(t) {
+    endCrop(); // BVT-CROP
     commitText();
     tool = t;
     for (const [id, b] of Object.entries(toolBtns)) b.classList.toggle('on', id === t);
@@ -1303,6 +1304,124 @@
   }
 
   // ------------------------------------------- ছবি পিন (পাতার ওপর ভাসিয়ে রাখা, টেনে সরানো যায়)
+  // ------------------------------------------- ক্রপ (BVT-CROP)
+  let cropping = false;
+  let cropRect = null; // ছবির ভগ্নাংশে: l, t, r, b (০ থেকে ১)
+  let cropDrag = null;
+
+  const cropBtn = btn('tb', '✂ ক্রপ', 'Crop the picture');
+  gTools.appendChild(cropBtn);
+
+  const cropLayer = mk('div');
+  cropLayer.style.cssText = 'position:absolute;inset:0;display:none;z-index:4;touch-action:none;';
+  const cropClip = mk('div');
+  cropClip.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;';
+  const cropShade = mk('div');
+  cropShade.style.cssText = 'position:absolute;box-shadow:0 0 0 9999px rgba(0,0,0,.55);';
+  cropClip.appendChild(cropShade);
+  const cropFrame = mk('div');
+  cropFrame.style.cssText = 'position:absolute;border:2px dashed #fff;cursor:move;';
+  for (const [h, x, y] of [['nw', 0, 0], ['n', 50, 0], ['ne', 100, 0], ['w', 0, 50], ['e', 100, 50], ['sw', 0, 100], ['s', 50, 100], ['se', 100, 100]]) {
+    const d = mk('div');
+    d.dataset.h = h;
+    d.style.cssText = `position:absolute;left:${x}%;top:${y}%;width:14px;height:14px;transform:translate(-50%,-50%);background:#fff;border:1px solid #1a73e8;cursor:${h}-resize;`;
+    cropFrame.appendChild(d);
+  }
+  cropLayer.append(cropClip, cropFrame);
+  wrap.appendChild(cropLayer);
+
+  const cropBar = mk('div');
+  cropBar.style.cssText = 'display:none;justify-content:center;gap:8px;padding:8px;background:#2d2e30;';
+  const cropOk = btn('act pri', '✓ কাটুন', 'Crop (Enter)');
+  const cropNo = btn('act', '✕ বাতিল', 'Cancel (Esc)');
+  cropBar.append(cropOk, cropNo);
+  card.insertBefore(cropBar, ocrBox);
+
+  function drawCrop() {
+    const { l, t, r, b } = cropRect;
+    for (const el of [cropShade, cropFrame]) {
+      el.style.left = l * 100 + '%';
+      el.style.top = t * 100 + '%';
+      el.style.width = (r - l) * 100 + '%';
+      el.style.height = (b - t) * 100 + '%';
+    }
+  }
+  function startCrop() {
+    if (!base) return;
+    commitText();
+    cropping = true;
+    cropRect = { l: 0.05, t: 0.05, r: 0.95, b: 0.95 };
+    cropDrag = null;
+    drawCrop();
+    cropLayer.style.display = 'block';
+    cropBar.style.display = 'flex';
+    cropBtn.classList.add('on');
+  }
+  function endCrop() {
+    cropping = false;
+    cropDrag = null;
+    cropLayer.style.display = 'none';
+    cropBar.style.display = 'none';
+    cropBtn.classList.remove('on');
+  }
+  function applyCrop() {
+    if (!base || !cropping) return;
+    const x = Math.round(cropRect.l * base.width);
+    const y = Math.round(cropRect.t * base.height);
+    const w = Math.max(1, Math.min(base.width - x, Math.round((cropRect.r - cropRect.l) * base.width)));
+    const h = Math.max(1, Math.min(base.height - y, Math.round((cropRect.b - cropRect.t) * base.height)));
+    flushHist(); // আগের পুরো ছবিটা হিস্ট্রিতে থেকে যাবে
+    const c = mk('canvas');
+    c.width = w;
+    c.height = h;
+    c.getContext('2d').drawImage(base, x, y, w, h, 0, 0, w, h);
+    const moved = shapes.map((s) => {
+      const m = { ...s };
+      if (m.pts) m.pts = m.pts.map(([px, py]) => [px - x, py - y]);
+      for (const k of ['x', 'x0', 'x1']) if (k in m) m[k] -= x;
+      for (const k of ['y', 'y0', 'y1']) if (k in m) m[k] -= y;
+      return m;
+    });
+    base = c;
+    openEditor({ shapes: moved, numCount });
+    histAdd(shotKind);
+  }
+
+  cropLayer.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const h = e.target.dataset.h || (e.target === cropFrame ? 'move' : '');
+    if (!h) return;
+    e.preventDefault();
+    cropDrag = { h, x: e.clientX, y: e.clientY, from: { ...cropRect } };
+    try { cropLayer.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  cropLayer.addEventListener('pointermove', (e) => {
+    if (!cropDrag) return;
+    const box2 = cropLayer.getBoundingClientRect();
+    const dx = (e.clientX - cropDrag.x) / box2.width;
+    const dy = (e.clientY - cropDrag.y) / box2.height;
+    const { h, from } = cropDrag;
+    const minW = Math.min(1, MIN_BOX / base.width);
+    const minH = Math.min(1, MIN_BOX / base.height);
+    if (h === 'move') {
+      const mx = clamp(dx, -from.l, 1 - from.r);
+      const my = clamp(dy, -from.t, 1 - from.b);
+      cropRect = { l: from.l + mx, t: from.t + my, r: from.r + mx, b: from.b + my };
+    } else {
+      if (h.includes('w')) cropRect.l = clamp(from.l + dx, 0, from.r - minW);
+      if (h.includes('e')) cropRect.r = clamp(from.r + dx, from.l + minW, 1);
+      if (h.includes('n')) cropRect.t = clamp(from.t + dy, 0, from.b - minH);
+      if (h.includes('s')) cropRect.b = clamp(from.b + dy, from.t + minH, 1);
+    }
+    drawCrop();
+  });
+  const stopCropDrag = () => { cropDrag = null; };
+  cropLayer.addEventListener('pointerup', stopCropDrag);
+  cropLayer.addEventListener('pointercancel', stopCropDrag);
+
+  cropBtn.addEventListener('click', () => (cropping ? endCrop() : startCrop()));
+  cropOk.addEventListener('click', applyCrop);
+  cropNo.addEventListener('click', endCrop);
   let pinCount = 0;
   let pinZ = 1;
   function doPin() {
@@ -1434,6 +1553,13 @@
         return;
       }
       if (!editing) return;
+      if (cropping) { // ক্রপ চলাকালে Enter = কাটুন, Esc = বাতিল
+        if (e.key === 'Enter') applyCrop();
+        else if (e.key === 'Escape') endCrop();
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (textEl) return; // লেখার সময় নিজের কীবোর্ড হ্যান্ডলার কাজ করে
       if (shadow.activeElement === ocrArea) { // OCR লেখার বক্সে টাইপ/কপি স্বাভাবিক থাকে; Esc দিলে শুধু বক্স থেকে বেরোয়
         if (e.key === 'Escape') {
