@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bangla Voice Typing",
-  "version": "1.37.0",
+  "version": "1.37.1",
   "description": "Command palette (Ctrl+K) to find and run every feature and switch between open tabs. Type in Bangla by speaking or by typing phonetically (tumi → তুমি), translate Bangla ↔ English with Alt+C, translate selected text from any language, and translate text inside images with Alt+V, and take HD screenshots (selected area or the whole scrolling page) with markup tools with Alt+S, keep a screenshot history in the browser, record the screen or a tab as WebM (with microphone), copy text out of screenshots, expand short codes into full text, find and replace words inside any text box with Ctrl+F / Alt+A, compress, resize and convert pictures or make a PDF from them (nothing is uploaded), and optionally use Gemini Flash or Chrome on-device spelling/grammar tools to fix English text.",
   "permissions": [
     "storage",

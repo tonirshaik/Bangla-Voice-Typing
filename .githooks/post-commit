@@ -1,0 +1,33 @@
+#!/bin/sh
+# BVT-AUTOVERSION
+[ -n "$BVT_BUMPING" ] && exit 0
+d=$(git rev-parse --git-dir)
+if [ -d "$d/rebase-merge" ] || [ -d "$d/rebase-apply" ]; then exit 0; fi
+if git show --format= HEAD -- manifest.json | grep -q '^+.*"version"'; then exit 0; fi
+if ! git diff --quiet HEAD -- manifest.json; then echo "WARNING: manifest.json has uncommitted changes, version not bumped"; exit 0; fi
+PY=""
+for c in python python3; do
+  if "$c" -c "import sys" >/dev/null 2>&1; then PY="$c"; break; fi
+done
+[ -n "$PY" ] || { echo "WARNING: Python not found, version not bumped"; exit 0; }
+PYTHONUTF8=1 "$PY" - "$(git log -1 --format=%s)" <<'EOF' || exit 0
+import re, sys
+msg = sys.argv[1]
+with open("manifest.json", encoding="utf-8", newline="") as f:
+    s = f.read()
+m = re.search(r'("version"\s*:\s*")(\d+)\.(\d+)\.(\d+)(")', s)
+if not m:
+    sys.exit(1)
+a, b, c = int(m[2]), int(m[3]), int(m[4])
+if re.match(r"\w+(\([^)]*\))?!:", msg):
+    a, b, c = a + 1, 0, 0
+elif re.match(r"feat(\([^)]*\))?:", msg):
+    b, c = b + 1, 0
+else:
+    c += 1
+v = f"{a}.{b}.{c}"
+with open("manifest.json", "w", encoding="utf-8", newline="") as f:
+    f.write(s[:m.start()] + m[1] + v + m[5] + s[m.end():])
+print("Version:", v)
+EOF
+BVT_BUMPING=1 git commit --amend --no-edit -q -- manifest.json
